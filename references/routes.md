@@ -8,7 +8,7 @@
 
 ## 立项预检
 
-立项时只对本次级别实际要用的外部角色各预检一次，不在半途才发现路线不可用（S 级满足轻量免审门禁且不委派外部实现时，无需预检外部 CLI）：
+立项时只对本次级别实际要用的外部角色各预检一次，不在半途才发现路线不可用（预期走 S 级免审且不委派外部实现时，可暂跳过 `reviewer_a` 预检；若冻结后不满足免审门禁需回退审查，调用前再补做预检，失败则置 `blocked`）：
 
 - `claude_cli` 适配器：确认 `routes.json` 中配置的 `executable` 可执行（`--version`）；首次使用或 CLI 升级后，经包装器跑一次只回一个词的 canary，确认 summary `model_match=true`。
 - `cursor_agent` 适配器：确认 `executable --list-models` 的输出包含 `routes.json` 中配置的请求模型 ID。

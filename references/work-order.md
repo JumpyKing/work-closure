@@ -90,7 +90,7 @@
 ```
 
 字段补充说明：
-- `level_subtype`：S/M 级为 `null`；L 级为 `"critical"`（高危敏感改动）或 `"complex"`（纯多里程碑功能改动）。
+- `level_subtype`：S/M 级为 `null`；L 级为 `"L-critical"`（高危敏感改动）或 `"L-complex"`（纯多里程碑功能改动）。
 - `summary`：只在经 `scripts/run_cli.py` 包装器的一路填 summary 路径，宿主原生路线为 `null`。
 - `review.skipped`：仅在 S 级满足 `references/exceptions.md` 第 1 节轻量免审门禁时为 `true`，并在 `skip_reason` 写明实际改动行数、文件数与全绿自动化命令结果。
 - `delivery.done`：常规 Git 交付（`mode = "git_remote"`）只在产物进入共享远端且 PR/MR 已开或已合并后为 `true`；已写入开工卡并经用户确认的无共享远端/本地文件或补丁交付例外（`mode = "file_or_patch"`），在交付文件 SHA256 与通过基准核对一致后可为 `true`（详见 `references/exceptions.md` 第 5 节）。

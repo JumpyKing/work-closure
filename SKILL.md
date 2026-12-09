@@ -33,24 +33,24 @@ AI 长时间工作容易漂移：把小问题越做越大，把话越说越复�
 | M | 改对外接口或健康检查；跨两个以上独立功能区 | 主对话 | 主对话或 1 子代理 | `reviewer_a` + `reviewer_b` 同审 diff，修复审增量 | commit SHA（或 SHA256 清单） |
 | S | 未命中 L、M | 主对话 | 主对话或 1 子代理 | 满足免审门禁直接收口；否则 `reviewer_a` 审 diff | commit SHA（或 SHA256 清单） |
 
-- **S 级免审门禁**（全满足即可跳过外部审查）：无对外接口/公共配置变更 + 总变更 `<= 80` 行且 `<= 3` 文件 + 对应自动化检查（单测/类型检查/Lint）在最终基准全绿 + 用户未要求审查。
+- **S 级免审门禁**（全满足即可跳过外部审查）：无对外接口/公共配置变更 + 变更行数与文件数未超 `references/routes.json` 的 `s_fast_path` 上限 + 对应自动化检查在最终冻结基准全绿 + 用户未要求审查。基准变化须重评。
 - 定级边界、降级 L 级、中途升级及 L 级运维演练例外见 `references/exceptions.md`。
 
 ## 闭环 8 步
 
-1. **立项**：发开工卡、定级、划定白名单可编辑范围与停止条件，写工作单与检查点（`planned`）。仅预检本次要用的外部角色（见 `references/routes.json`、`references/routes.md`）；S 级免审跳过外部审查预检。
+1. **立项**：发开工卡、定级、划定白名单可编辑范围与停止条件，写工作单与检查点（`planned`）。预检本次要用的外部角色（见 `references/routes.json`、`references/routes.md`）；预期走 S 级免审可暂跳过 `reviewer_a` 预检，回退审查前再补检。
 2. **规划**：复用适用计划；S/M 内联写要点，L 级交 `planner` 只读产出。记录计划版本与下一动作，置 `executing`。
 3. **实现**：按本级路线执行；同一文件/通道/资源仅一个写入者；派写代理前核实目录与白名单，严禁越界或冒充模型产物。
 4. **自检**：主对话独立执行可证伪验收并留证，失败退回实现并计入止损。本 Skill 维护检查仅在改本 Skill 时按 `references/work-order.md` 执行。
 5. **冻结**：S/M 提交白名单文件到任务分支，以 commit SHA 为基准；L 级计算逐文件 SHA256 与集合摘要并写入检查点（见 `references/review.md`）。
 6. **审查**：
-   - S 级满足免审门禁记明行数、文件数与全绿命令后跳过外部审查；否则交 `reviewer_a`。
-   - M 级由 `reviewer_a`、`reviewer_b` 独立审 diff；L 级在隔离副本双审并逐路过 summary 门与报告门（`L-critical` 改 1 字节全量重审，`L-complex` 局部修复可增量双审）。
+   - S 级在冻结基准上核实免审门禁全满足后记明行数、文件数与全绿命令并跳过外部审查；否则补检并交 `reviewer_a`。
+   - M 级由 `reviewer_a`、`reviewer_b` 独立审 diff；L 级在隔离副本双审并逐路过 summary 门与报告门（`L-critical` 改 1 字节全量重审，`L-complex` 符合增量条件时可增量双审）。
    - 任一路缺失、未判 `APPROVE`/`REVISE`、基准或 summary 不符即 `review_incomplete`。全过即默认交付该基准，可选意见记待办。
 7. **按需外部步骤**：UI 验证交 `ui_verifier`（缺失置 `waiting_capability`）；部署与对外动作须用户明确授权。
 8. **收口**：完成标准与审查/免审全过，并按 `references/review.md` 核对实际交付与通过基准一致后收口：
    - **默认 Git 交付**：已 push 到共享远端（`git branch -r --contains <sha>` 可见）且 PR/MR 已开或已合并，方可置 `delivery.done = true` 与 `status = verified`；仅本地验证保持 `executing`（写「本地已验证、未交付」）。
-   - **无远端 / 文件或补丁例外**：已写入开工卡并经用户确认时，按 `references/exceptions.md` 核对文件 SHA256 后可置 `verified`。
+   - **无远端 / 文件或补丁例外**：已写入开工卡并经用户确认时，按 `references/exceptions.md` 核对文件 SHA256 一致且完成标准全过后，置 `delivery.mode = "file_or_patch"`、`delivery.done = true` 与 `verified`。
    - 未授权部署时写「已交付、未部署」；清理本次审查检出并归档证据。
 
 ## 状态与止损

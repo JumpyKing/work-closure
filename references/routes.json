@@ -3,9 +3,7 @@
   "description": "work-closure 角色到模型/档位/执行入口的唯一映射配置。切换日常主力模型或工具链时只改本文件与 routes.md，无需修改 SKILL.md。",
   "s_fast_path": {
     "max_changed_lines": 80,
-    "max_changed_files": 3,
-    "require_automated_checks_green": true,
-    "disallow_public_interface_changes": true
+    "max_changed_files": 3
   },
   "roles": {
     "planner": {
