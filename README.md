@@ -36,7 +36,7 @@
 | M | 对外接口、健康检查端点，或跨两个以上相互独立的功能区 | 主对话规划；主对话或 1 个子代理实现 | `reviewer_a` + `reviewer_b` 同审 diff，修复后审增量 | commit SHA；文件交付使用 SHA256 清单 |
 | S | 未命中 L、M 条件 | 主对话规划；主对话或 1 个子代理实现 | 满足确定性轻量免审门禁时主对话自检直接收口；否则 `reviewer_a` 审 diff | commit SHA；文件交付使用 SHA256 清单 |
 
-- **S 级轻量免审门禁**：总变更行数与文件数未超 [references/routes.json](references/routes.json) 的 `s_fast_path` 上限（默认 80 行 / 3 文件，仅可调严）+ 无对外接口/公共配置变更 + 项目对应自动化检查（单测/类型检查/Lint）在最终冻结基准上全绿 + 用户未要求独立审查。全部满足即可跳过外部 `reviewer_a`，省去小改动的审查开销。
+- **S 级轻量免审门禁**：总变更行数与文件数未超 [references/routes.json](references/routes.json) 的 `s_fast_path` 上限 + 无对外接口/公共配置变更 + 项目对应自动化检查（单测/类型检查/Lint）在最终冻结基准上全绿 + 用户未要求独立审查。全部满足即可跳过外部 `reviewer_a`，省去小改动的审查开销。
 - **L 级运维演练例外、定级边界与升级/降级细则**：抽离至 [references/exceptions.md](references/exceptions.md)，按需读取。
 
 ## 一次任务怎样完成
