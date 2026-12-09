@@ -1,14 +1,14 @@
 # work-closure
 
-面向 Claude Code、Cursor 和 Codex 的 AI 编程任务交付技能。它把明确的交付目标组织成开工卡、实施、验收、独立审查和远端交付，并用检查点支持中断后的恢复。
+模型无关的 AI 编程任务交付技能，适用于 Claude Code、Cursor、Antigravity、Codex 等多宿主环境。它把明确的交付目标组织成开工卡、实施、验收、冻结审查和交付收口，并用检查点支持中断后的恢复。
 
-执行时先锁定目标、做法、交付范围和时间预算，按改动风险选择 S、M、L 三级流程。新增工作需要说明与验收的关系，完成标准和审查都通过后结束任务。
+执行时先锁定目标、做法、交付范围和时间预算，按改动风险选择 S、M、L 三级流程：小改动满足确定性自动化门禁可走轻量免审通道，复杂或高危改动再叠加独立单审或双审。具体模型与 CLI 映射下沉到配置文件，入口 `SKILL.md` 保持精简主干。
 
 ## 开始一个任务
 
 适合有明确交付物、需要验收或独立审查的开发任务，以及依据已有检查点继续的未完成任务。普通问答、纯调研和没有验收标准的单一小改动不触发闭环。技能被发现后，仍需用户明确提出交付或恢复任务才会启动。
 
-可以直接给宿主这样的任务说明。
+可以直接给宿主这样的任务说明：
 
 > 使用 work-closure，给 formatDuration 增加负数支持。验收覆盖负数、零和正数，并保持现有正数格式。交付到当前仓库的任务分支并开 PR。
 
@@ -18,55 +18,53 @@
 | --- | --- |
 | 原目标与做法 | 用户要得到什么，以及已经选定的做法 |
 | 完成标准 | 可以直接核对的检查，包括交付检查 |
-| 交付范围 | 远端、分支、PR/MR 或合并，以及部署是否在范围内 |
+| 交付范围 | 远端、分支、PR/MR 或合并，以及部署是否在范围内（无远端/补丁交付须写明并确认） |
 | 现有行为 | 必须保留的行为，以及改动前的验证基线 |
-| 预计时间 | 本轮任务的挂钟预算 |
-| 级别 | S、M 或 L，以及定级理由 |
+| 预计时间 | 本轮任务的活跃挂钟预算（超 1.5 倍触发软提醒） |
+| 级别 | S、M 或 L（L 级注明 `L-critical` 或 `L-complex`），以及定级理由 |
 
-需要读取材料才能确认的内容先写“待核”，读取后补齐。新增工作要解释它解决哪项验收或现有行为问题。变更已锁定的目标、做法或完成标准，需要用户选择。
+需要读取材料才能确认的内容先写「待核」，读取后补齐。新增工作要解释它解决哪项验收或现有行为问题。变更已锁定的目标、做法或完成标准，需要用户选择。
 
-## 按风险选择流程
+## 按风险选择流程（角色抽象）
 
-从 L 向 S 判断，命中即采用该级别。提交、推送或正常 CI 发布本身不决定级别，具体外部动作按授权执行。
+从 L 向 S 判断，命中即采用该级别。提交、推送或正常 CI 发布本身不决定级别，具体外部动作按授权执行。`SKILL.md` 只约定抽象角色（`planner`、`implementer`、`reviewer_a`、`reviewer_b`），具体模型 ID、推理档位与 CLI 适配器统一配置在 [references/routes.json](references/routes.json) 与 [references/routes.md](references/routes.md)。
 
 | 级别 | 改动条件 | 规划与实现 | 独立审查 | 冻结基准 |
 | --- | --- | --- | --- | --- |
-| L | 鉴权、资金、密钥、数据、部署或 CI 配置，或多里程碑任务 | Opus 规划，宿主主模型已是 Opus 时内联规划；按任务和宿主可用配置选择实现模型 | Sonnet 和 Grok，各自审查独立冻结副本 | 逐文件 SHA256 与集合摘要 |
-| M | 对外接口、健康检查端点，或跨两个以上相互独立的功能区 | 主对话规划；主对话或 1 个子代理实现 | Sonnet 和 Grok，审同一份 diff | commit SHA；文件交付使用 SHA256 清单 |
-| S | 未命中 L、M 条件 | 主对话规划；主对话或 1 个子代理实现 | Sonnet，审 diff | commit SHA；文件交付使用 SHA256 清单 |
+| L (`L-critical`) | 鉴权、资金、密钥、核心数据、部署或 CI 配置（哪怕一行） | `planner` 规划（宿主已是该角色时内联）；按路由配置选 `implementer` | `reviewer_a` + `reviewer_b` 独立冻结副本双审；改 1 字节即全量重新冻结并双审 | 逐文件 SHA256 与集合摘要 |
+| L (`L-complex`) | 多里程碑或高复杂度功能（未触碰高危敏感领域） | `planner` 规划（宿主已是该角色时内联）；按路由配置选 `implementer` | 首轮同 `L-critical` 完整双审；局部/非架构修复后允许基于新基准做两路增量双审 | 逐文件 SHA256 与集合摘要 |
+| M | 对外接口、健康检查端点，或跨两个以上相互独立的功能区 | 主对话规划；主对话或 1 个子代理实现 | `reviewer_a` + `reviewer_b` 同审 diff，修复后审增量 | commit SHA；文件交付使用 SHA256 清单 |
+| S | 未命中 L、M 条件 | 主对话规划；主对话或 1 个子代理实现 | 满足确定性轻量免审门禁时主对话自检直接收口；否则 `reviewer_a` 审 diff | commit SHA；文件交付使用 SHA256 清单 |
 
-L 级的运维演练及配套脚本可由主对话实现，接触生产前仍须完成 L 级双审。实现模型按任务和宿主可用配置从 DeepSeek、Sonnet、GPT Terra 中选择，GLM 保留为可选；用户指定时遵循用户指定的路线。拿不准是否命中 L，或定级依赖只有用户知道的事实时，先询问；发现更高风险后升级，已用审查轮次继续累计。
-
-完整定级规则和例外见 [SKILL.md](SKILL.md)。
+- **S 级轻量免审门禁**：总变更 `<= 80` 行且 `<= 3` 文件 + 无对外接口/公共配置变更 + 项目对应自动化检查（单测/类型检查/Lint）在最终基准上全绿 + 用户未要求独立审查。全部满足即可跳过外部 `reviewer_a`，省去小改动的审查开销。
+- **L 级运维演练例外、定级边界与升级/降级细则**：抽离至 [references/exceptions.md](references/exceptions.md)，按需读取。
 
 ## 一次任务怎样完成
 
-1. **立项**。写开工卡、定级、确定可编辑范围，并预检本次需要的模型路线。
+1. **立项**。写开工卡、定级、确定可编辑范围，并仅对本次实际要用的外部角色做路由预检。
 2. **规划**。复用适用的已有计划，记录计划版本和下一动作。
 3. **实现**。按本级路线实施，只修改工作单允许的文件。
 4. **自检**。主对话独立执行与任务对应的验收，保存可复查结果。
-5. **冻结**。记录审查使用的 commit SHA 或文件哈希，使审查和交付绑定同一版本。
-6. **审查**。审查者只读检查，明确给出 APPROVE 或 REVISE。阻断问题修复后复验，其他意见按严重程度处理。
+5. **冻结**。记录审查与交付使用的 commit SHA 或文件哈希，使审查和交付绑定同一版本。
+6. **审查**。S 级满足免审门禁可跳过外部审查；其余按本级路线只读检查，明确给出 `APPROVE` 或 `REVISE`。
 7. **按需外部步骤**。执行已授权的 UI 验证、部署或其他外部动作。缺少 UI 能力时记录 `waiting_capability`，独立步骤继续推进。
-8. **交付与收口**。核对实际交付版本与通过审查的版本一致，更新检查点并报告结果。
+8. **交付与收口**。核对实际交付版本与通过基准一致，更新检查点并报告结果。
 
-用户未指定交付形式时，默认推送任务分支并开 PR/MR。常规 Git 交付须在共享远端可核对，且 PR/MR 已开或已合并，才可标记 `verified`。只完成本地验证时保持 `executing`，报告具体缺少的交付步骤。部署，包括合并触发的自动发布，须有用户明确授权。
+用户未指定交付形式时，默认推送任务分支并开 PR/MR。常规 Git 交付须在共享远端可核对，且 PR/MR 已开或已合并，才可置 `delivery.done = true` 与 `status = verified`；只完成本地验证时保持 `executing`，报告「本地已验证、未交付」。部署（含合并触发的自动发布）须有用户明确授权。
 
-没有共享远端或明确要求文件、补丁交付时，需要先把实际范围写入开工卡并确认。当前入口文件和引用文件在该例外的 `verified` 判定上仍有不一致，采用前需明确本次收口依据。
+没有共享远端或用户明确要求只交本地文件、补丁时，将该范围写入开工卡 `delivery_scope` 并经用户确认后启用例外：交付前改为核对交付文件/补丁的逐文件 SHA256（L 级含集合摘要）与通过基准一致，核对通过即可置 `delivery.done = true` 与 `status = verified`（细则见 [references/exceptions.md](references/exceptions.md)）。
 
 ## 审查、证据与止损
 
-S/M 使用冻结版本的 diff 审查，修复后审增量。L 使用独立冻结副本，任何字节变化都要重新冻结并双审。审查报告须明确结论并绑定对应版本。经 CLI 包装器运行的审查，还必须同时满足 `status=ok`、`exit_code=0`、`model_match=true`。主对话读取完整报告并处理意见后，才判定审查是否通过。
+S/M 使用冻结版本的 diff 审查，修复后审增量。L 级首轮使用各自独立的冻结副本双审；修复后，`L-critical` 保持任意 1 字节变化即全量重新冻结并双审，`L-complex` 在局部/非架构性修复后允许基于新基准做两路增量双审。经 CLI 包装器运行的审查须同时满足 `status=ok`、`exit_code=0`、`model_match=true`。证据要求见 [冻结与审查](references/review.md)。
 
-一轮全部路线通过后，默认交付该轮基准；可选意见记录到待办。若继续改动，新的版本按规则重新审查。证据要求见 [冻结与审查](references/review.md)。
+| 触发条件 | 级别 | 处理方式 |
+| --- | --- | --- |
+| 同一问题连续修复并复验失败 3 轮，或同一操作连续失败 3 次 | 硬止损 | 置 `stopped_root_cause`，停止重试，做根因分析并报告最小下一步 |
+| 同一工作单、同一验收范围审查 3 轮后，仍有未闭合阻断或实质问题 | 硬止损 | 置 `stopped_root_cause`，停止继续审查，分析原因并重整方案 |
+| 累计活跃工作时间超过预计时间的 1.5 倍仍未完成 | 软提醒 | 不强停；汇报当前进度、剩余项与耗时来源（如慢速 CI / 审查等待），询问用户是否续时或缩小范围 |
 
-| 停止条件 | 处理方式 |
-| --- | --- |
-| 同一问题连续修复并复验失败 3 轮，或同一操作连续失败 3 次 | 停止重试，做根因分析并报告最小下一步 |
-| 同一工作单、同一验收范围审查 3 轮后，仍有未闭合阻断或实质问题 | 停止继续审查，分析原因并重整方案 |
-| 累计工作时间超过预计时间的 1.5 倍，仍未完成 | 记录 `stopped_root_cause`，报告原因和最小下一步 |
-
-时间累计包含恢复、重新派工和换会话后的工作时段，扣除停下等待用户或隔夜的空档。审查轮次与连续失败次数分别记录，换模型或会话后继续累计。
+时间累计仅计活跃工作时段，扣除停下等待用户或隔夜的空档。审查轮次与连续失败次数分别记录，换模型或会话后继续累计。
 
 ## 中断后继续
 
@@ -90,7 +88,7 @@ Cursor
 rtk git clone https://github.com/JumpyKing/work-closure.git "$HOME/.cursor/skills/work-closure"
 ```
 
-Codex
+Codex / Antigravity（共享 skills 目录）
 
 ```bash
 rtk git clone https://github.com/JumpyKing/work-closure.git "$HOME/.agents/skills/work-closure"
@@ -98,37 +96,34 @@ rtk git clone https://github.com/JumpyKing/work-closure.git "$HOME/.agents/skill
 
 | 依赖 | 使用场景 |
 | --- | --- |
-| Claude Code、Cursor 或 Codex | 作为宿主执行技能指令 |
+| 宿主环境（Claude Code / Cursor / Antigravity / Codex 等） | 执行技能主干与检查点管理 |
 | `rtk` | 被委派模型发出的 shell 命令统一加此前缀，未专门支持的命令用 `rtk proxy` |
 | Python 3 | CLI 包装器使用标准库，负责调用、证据落盘和模型身份校验 |
-| `claude` CLI | Opus 规划和 Sonnet 审查；S/M 在 Claude Code 内可用原生 Agent 指定 Sonnet |
-| `cursor-agent` | M/L 的 Grok 审查 |
-| ZCode 与 GLM | 仅选择 ZCode/GLM 实现路线时需要 |
+| 外部审查/规划 CLI（按 `routes.json` 配置） | 默认配置含 `claude` CLI 与 `cursor-agent`，可按自身订阅替换为其他可用模型 |
+| ZCode（可选） | 仅选择 ZCode/GLM 实现路线时需要 |
 | PM2 | 管理长任务进程，读取日志时使用 `--nostream` |
 | 宿主浏览器工具 | 任务需要 UI 验证时使用 |
 
-使用前按实际机器配置 [模型路由](references/routes.md) 和 [工作单约定](references/work-order.md) 中的可执行文件路径、模型 ID、provider 与账本位置。仓库中的 `~` 路径用于表达主目录；Python subprocess 的参数数组需要实际绝对路径。模型 ID 和显示标签带有原环境的验证记录，实际运行前须按路由文件预检，并检查包装器的模型匹配结果。
-
-引用文件还保留了原作者的多宿主安装校验约定，以及 `~/.cursor/agents/work-conductor.md` 辅助 Agent 路径。这个辅助文件需要在使用该路线的环境中单独提供。安装维护时应按实际宿主核对这些环境约定。
+使用前按实际机器编辑 [references/routes.json](references/routes.json) 与 [references/work-order.md](references/work-order.md) 中的可执行文件路径、模型 ID、推理档位与账本位置。仓库中的 `~` 路径用于表达主目录；Python subprocess 的参数数组需要实际绝对路径。
 
 ## 仓库文件
 
 | 文件 | 内容 |
 | --- | --- |
-| [SKILL.md](SKILL.md) | 技能入口、目标锁、定级、执行步骤、状态与止损 |
-| [references/routes.md](references/routes.md) | 模型路线、CLI 参数、预检和包装器输出约定 |
-| [references/work-order.md](references/work-order.md) | 工作单、检查点、文件范围和安装维护检查 |
-| [references/review.md](references/review.md) | 冻结、审查、证据门和意见处理 |
+| [SKILL.md](SKILL.md) | 精简主干：目标锁、定级、闭环 8 步、状态与止损、角色触发入口 |
+| [references/routes.json](references/routes.json) | 角色到模型、档位、适配器与 S 级免审阈值的唯一配置源 |
+| [references/routes.md](references/routes.md) | 路由说明、立项预检、CLI 参数与包装器证据/退出码约定 |
+| [references/exceptions.md](references/exceptions.md) | 边缘例外：S 级免审细则、L 级复审拆分、定级边界、运维演练、无远端/补丁 `verified` 统一判定、挂钟软提醒 |
+| [references/review.md](references/review.md) | 冻结清单、S/M/L 审查门、轮次预算与交付前核对 |
+| [references/work-order.md](references/work-order.md) | 工作单、`checkpoint.json` 字段、账本位置与安装维护检查 |
 | [scripts/run_cli.py](scripts/run_cli.py) | CLI 调用包装器 |
 | [scripts/test_run_cli.py](scripts/test_run_cli.py) | 使用假子进程的包装器回归测试 |
 
-修改包装器时，在仓库根目录运行已有回归测试。
+修改包装器时，在仓库根目录运行已有回归测试：
 
 ```bash
 rtk proxy python3 -I -B scripts/test_run_cli.py
 ```
-
-日常项目验收采用该项目自己的检查。技能的模型调用规则由入口和引用文件定义，调整路线时需同步核对相关文件。
 
 ## 许可证
 

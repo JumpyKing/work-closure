@@ -1,0 +1,86 @@
+{
+  "schema_version": 1,
+  "description": "work-closure 角色到模型/档位/执行入口的唯一映射配置。切换日常主力模型或工具链时只改本文件与 routes.md，无需修改 SKILL.md。",
+  "s_fast_path": {
+    "max_changed_lines": 80,
+    "max_changed_files": 3,
+    "require_automated_checks_green": true,
+    "disallow_public_interface_changes": true
+  },
+  "roles": {
+    "planner": {
+      "access": "read_only",
+      "used_in": ["L"],
+      "inline_when_host_matches": true,
+      "adapter": "claude_cli",
+      "executable": "~/.local/opt/node-v24.16.0-darwin-arm64/bin/claude",
+      "model": "claude-opus-5-5",
+      "tier": "high",
+      "expect_model": "claude-opus-5-5",
+      "cursor_model_aliases": []
+    },
+    "implementer": {
+      "access": "read_write_scoped",
+      "used_in": ["S", "M", "L"],
+      "default_strategy": "host_or_subagent",
+      "l_level_candidates": [
+        {
+          "name": "deepseek",
+          "adapter": "host_native",
+          "tier": "standard"
+        },
+        {
+          "name": "sonnet",
+          "adapter": "host_native",
+          "model": "claude-sonnet-5-5",
+          "tier": "standard"
+        },
+        {
+          "name": "gpt-terra",
+          "adapter": "host_native",
+          "tier": "high"
+        },
+        {
+          "name": "glm-optional",
+          "adapter": "zcode_cli",
+          "executable": "~/.local/bin/zcode",
+          "model": "GLM-5.3-Flash",
+          "expect_model": "GLM-5.3-Flash",
+          "expect_provider": "account:bigmodel-individual-coding-plan",
+          "model_field": "payload.modelId",
+          "provider_field": "payload.providerId",
+          "reasoning_levels": ["low", "high", "max"]
+        }
+      ]
+    },
+    "reviewer_a": {
+      "access": "read_only",
+      "used_in": ["S", "M", "L"],
+      "native_allowed_levels": ["S", "M"],
+      "adapter": "claude_cli",
+      "executable": "~/.local/opt/node-v24.16.0-darwin-arm64/bin/claude",
+      "model": "claude-sonnet-5-5",
+      "tier": "standard",
+      "expect_model": "claude-sonnet-5-5",
+      "cursor_model_aliases": []
+    },
+    "reviewer_b": {
+      "access": "read_only",
+      "used_in": ["M", "L"],
+      "independent_from": ["implementer", "reviewer_a"],
+      "adapter": "cursor_agent",
+      "executable": "~/.local/bin/cursor-agent",
+      "mode": "ask",
+      "model": "grok-4.7-high",
+      "tier": "high",
+      "expect_model": "Grok 4.7 256K High",
+      "cursor_model_aliases": ["Grok 4.7  High"]
+    },
+    "ui_verifier": {
+      "access": "browser_tool",
+      "used_in": ["S", "M", "L"],
+      "adapter": "host_browser",
+      "on_missing": "waiting_capability"
+    }
+  }
+}
