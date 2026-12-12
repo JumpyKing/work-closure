@@ -6,6 +6,8 @@
 
 所有外部 CLI 适配器调用（如 `claude_cli`、`cursor_agent`、`zcode_cli`）一律经过本 Skill 目录下的包装器 `scripts/run_cli.py`（各宿主用各自安装目录内的副本，绝对路径为加载本 `SKILL.md` 的目录加 `scripts/run_cli.py`），由它原样落盘证据并校验实际 provider/model。宿主原生审查路线不经包装器，模型由宿主保证，报告由主对话原样存入账本，只读核对见 `references/review.md`。`planner`、`reviewer_a`、`reviewer_b` 均为只读，不具有业务写权限。每次包装器调用使用本次全新的唯一证据目录；包装器对已存在且含文件的证据目录拒绝覆盖。
 
+规划选路按 `roles.planner.planning_policy`。默认选可核实的原生宿主与 `planner` 的 Claude；同厂商或缺位时从独立原生模型、`reviewer_b` 的只读适配器补足，第三家也按此筛选。借用适配器不计入代码审查。不能核实、重名或同源路线不计数。
+
 ## 立项预检
 
 立项时只对本次级别实际要用的外部角色各预检一次，不在半途才发现路线不可用（预期走 S 级免审且不委派外部实现时，可暂跳过 `reviewer_a` 预检；若冻结后不满足免审门禁需回退审查，调用前再补做预检，失败则置 `blocked`）：
@@ -20,7 +22,7 @@
 
 | 角色 | 权限 | 使用级别 | 默认配置摘要（可按环境修改 `routes.json`） |
 | --- | --- | --- | --- |
-| `planner` | 只读 | L | `claude_cli`（`claude-opus-5-5`）；宿主主模型已满足该角色时内联规划，不重复外调 |
+| `planner` | 只读 | 全级 | 按 `planning.md` 在不同厂商中选两路，重大分歧追加独立第三路。内联只计一路。 |
 | `implementer` | 白名单写 | S / M / L | S/M 由主对话或 1 个子代理实现；L 级按任务与宿主可用配置从 `routes.json` 候选列表选择（默认含 DeepSeek / Sonnet / GPT Terra，GLM/ZCode 为可选），用户指定时遵循用户 |
 | `reviewer_a` | 只读 | S（非免审）/ M / L | `claude_cli`（`claude-sonnet-5-5`）；S/M 在支持原生子代理指定模型的宿主内可直接原生调用 |
 | `reviewer_b` | 只读 | M / L | `cursor_agent`（`grok-4.7-high`，`--expect-model "Grok 4.7 256K High"`，`--cursor-model-alias "Grok 4.7  High"`）；须与 `implementer`、`reviewer_a` 相互独立 |
@@ -42,7 +44,7 @@ cursor-agent 的 `--model` 取 CLI 请求 slug，而其 system/init 事件中的
 
 本段只读参数仅用于 `planner` 和 `reviewer_a`，不作为写代码的执行参数。
 
-该 CLI 没有 workspace 参数，以启动包装器时的进程工作目录作为 workspace：规划为本次真实任务目录；审查在 L 级为该路的隔离冻结副本，在 S/M 为基准的干净检出（见 `references/review.md`）。`--restricted` 去掉执行命令或代码的内置工具，把文件工具限制在工作目录内，并忽略用户、项目与本地 settings；`--strict-mcp-config` 跳过 MCP 服务器；`--tools Read,Grep,Glob` 只保留只读文件工具；三者共同保证只读。模型校验用缺省字段规则：system/init 事件的 `model` 字段与 `--expect-model` 逐字相等，不传 `--cursor-model-alias`。
+该 CLI 没有 workspace 参数，以启动包装器时的进程工作目录作为 workspace：规划用隔离的任务材料目录；审查在 L 级为该路的隔离冻结副本，在 S/M 为基准的干净检出（见 `references/review.md`）。`--restricted` 去掉执行命令或代码的内置工具，把文件工具限制在工作目录内，并忽略用户、项目与本地 settings；`--strict-mcp-config` 跳过 MCP 服务器；`--tools Read,Grep,Glob` 只保留只读文件工具；三者共同保证只读。模型校验用缺省字段规则：system/init 事件的 `model` 字段与 `--expect-model` 逐字相等，不传 `--cursor-model-alias`。
 
 ## `cursor_agent` 适配器调用（默认用于 `reviewer_b`）
 
