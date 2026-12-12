@@ -8,7 +8,8 @@
   "roles": {
     "planner": {
       "access": "read_only",
-      "used_in": ["L"],
+      "used_in": ["S", "M", "L"],
+      "planning_policy": {"min_distinct_vendors": 2, "cross_review": "both", "major_dispute": "third_blind"},
       "inline_when_host_matches": true,
       "adapter": "claude_cli",
       "executable": "~/.local/opt/node-v24.16.0-darwin-arm64/bin/claude",
